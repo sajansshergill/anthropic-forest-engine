@@ -6,3 +6,77 @@ A production-grade revenue forecasting and causal measurement system built to mi
 <img width="362" height="674" alt="image" src="https://github.com/user-attachments/assets/30126fb6-1545-4226-9aa7-65d6f310d964" />
 
 ## What This System Does
+**Module 1 —— Multi-Method revenue Forecaster + Backtesting**
+Simulates Anthropic-style API revenue: daily token usage x price tiers, with trend, seasonality, noise, and 3 injected launch events. Trains fourcast families and runs a 90-day rolling backfest.
+
+<img width="495" height="192" alt="image" src="https://github.com/user-attachments/assets/7b3caefe-aac6-4230-ad8f-b22aa5bcdf08" />
+
+Accuract metrics per model: **MAPE, WAPE, Bias** published as a standing leaderboard.
+
+## Module 2  Launch Incremntality Causal Engine
+For each of 3 simulated product launches (new model release, price chage, new API tier):
+<img width="564" height="162" alt="image" src="https://github.com/user-attachments/assets/795aaffa-8918-4ce6-ba4b-e6de926e35a1" />
+
+Output per launch: lift estimate, confidence interval, method comparison card.
+
+## Module 3 —— DuckDB Forecast Store + Streamlit Dashboard
+All module runs, backfests, and causal outputs are written to a queryable DuckDB forecast store. Streamlit surfaces:
+- Forecast vs. actuals chart with launch event overlays
+- Cross-methodology accuracy leaderboard (cycle-over-cycle)
+- Per-launch incrementality cards (lift %, CI, method)
+- Claude API tab: auto-generates exec-ready forecast memo
+
+## Stack
+Python 3.11
+DuckDB
+Prophet
+NeuralForecast (N-HiTS)
+LightGBM
+statsmodels
+tfcausalimpact
+MLflow
+Apache Airflow
+Streamlit
+Anthropic Claude API
+pytest
+
+## Quickstart
+### 1. Clone and set up environment
+git clone https://github.com/sajansshergill/anthropic-forecast
+cd anthropic-forecast
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+
+### 2. Add your Anthropic API key
+cp .env.example .env
+# Edit .env → ANTHROPIC_API_KEY=your_key_here
+
+### 3. Generate synthetic revenue data
+python src/simulation/generate_revenue.py
+
+### 4. Run feature engineering
+python src/features/feature_engineering.py
+
+### 5. Train all models + run rolling backtest
+make backtest
+
+### 6. Run causal incrementality engine
+make causal
+
+### 7. Launch Streamlit dashboard
+streamlit run dashboard/app.py
+
+### 8. (Optional) Trigger full Airflow DAG
+airflow dags trigger forecast_pipeline
+
+## Makefile Commands
+make simulate       # Generate synthetic revenue time series
+make features       # Build DuckDB feature layer
+make backtest       # Train all 4 models + rolling backtest + accuracy leaderboard
+make causal         # Run DiD + BSTS + Synthetic Control for all 3 launches
+make store          # Write all outputs to DuckDB forecast store
+make dashboard      # Launch Streamlit app
+make test           # Run pytest suite
+make all            # Full pipeline end-to-end
+
+## Key Design Decisions
