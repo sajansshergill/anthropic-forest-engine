@@ -1,0 +1,15 @@
+artifact_uri: file:///Users/sajanshergill/anthropic-forest-engine/mlruns/436377182425711818/bba620134e8845e988ba2f2e7646a198/artifacts
+end_time: 1776021617527
+entry_point_name: ''
+experiment_id: '436377182425711818'
+lifecycle_stage: active
+run_id: bba620134e8845e988ba2f2e7646a198
+run_name: lgbm_w6
+run_uuid: bba620134e8845e988ba2f2e7646a198
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1776021616850
+status: 3
+tags: []
+user_id: sajanshergill

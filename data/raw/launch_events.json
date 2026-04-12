@@ -1,0 +1,29 @@
+[
+  {
+    "event_name":"claude_2_release",
+    "event_date":"2023-03-15",
+    "description":"Major model release \u2014 step-up in adoption",
+    "lift_pct":0.35,
+    "ramp_days":14,
+    "spike_mult":1.8,
+    "idx":438
+  },
+  {
+    "event_name":"api_price_reduction",
+    "event_date":"2023-09-01",
+    "description":"Input token price cut \u2014 volume surge",
+    "lift_pct":0.2,
+    "ramp_days":21,
+    "spike_mult":1.3,
+    "idx":608
+  },
+  {
+    "event_name":"enterprise_tier_launch",
+    "event_date":"2024-04-10",
+    "description":"New enterprise tier \u2014 higher ARPU segment",
+    "lift_pct":0.28,
+    "ramp_days":30,
+    "spike_mult":1.5,
+    "idx":830
+  }
+]
