@@ -80,3 +80,23 @@ make test           # Run pytest suite
 make all            # Full pipeline end-to-end
 
 ## Key Design Decisions
+**Why DuckDB as the forecast store?** Zero-infrastructure, columnar, SQL-queryable —— all model runs and incrementality outputs land in a single .duckdb file that downstream consumers (capacity planning, board reporting) can query directly with SQL.
+
+**Why rolling backtest over a single train/test split?** A single split is gameable. Rolling windows simulate how the forecast would have performed on consecutive out-of sample periods —— the same bar a production forecasting team applies when scoring accuracy on the same out-of sample window.
+
+**Why three causal methods per launch?** No single method dominates under all conditions. DiD is fast and interpretable; BSTS handles structural breaks; Synthetic Control works when control cohorts are few. Comparing all three on the same event builds trust in the estimate.
+
+**Why N-HiTS over a simpler neutral approach?** N-HiTS (Hierarchical Interpolation for Time Series) handles multi-scale seasonality efficiently and outperfroms vanilla LSTMs on consumption-style revenue data with irregular demand spikes.
+
+## Metrics Tracked (MLflow)
+<img width="547" height="268" alt="image" src="https://github.com/user-attachments/assets/de24ffd1-75eb-4898-a112-bb8ee9364b23" />
+
+## Build Order(Recommended)
+1. generate_revenue.py —— data foundation first, inject the 3 launch events cleanly
+2. lgbm_model.py + rolling_backtest.py —— fastest model to validate the backtest engine
+3. prophet_model.py —— add launch regressors once backtest loop is working
+4. did_model.py —— simplest causal method, validate lift estimate logic
+5. bsts_model.py + synthetic_control.py —— add remaining causal methods
+6. store.py —— wire DuckDB after all outputs exist
+7. app.py —— Streamlit dashboard last, everything feeds into it
+8. claude_memo.py —— Claude API exec memo tab as the final layer
