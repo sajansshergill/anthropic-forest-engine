@@ -137,10 +137,12 @@ class RollingBacktester:
     def __init__(self, models: list[str] = None):
         self.models  = models or list(MODEL_REGISTRY.keys())
         self.results = []   # list of per-window per-model result dicts
+        self._forecast_rows: list[pd.DataFrame] = []
 
     def run(self, df: pd.DataFrame) -> pd.DataFrame:
         df[DATE_COL] = pd.to_datetime(df[DATE_COL])
         df = df.sort_values(DATE_COL).reset_index(drop=True)
+        self._forecast_rows = []
         windows = build_windows(df)
 
         print(f"\n{'='*60}")
@@ -173,6 +175,24 @@ class RollingBacktester:
         results_df = pd.DataFrame(self.results)
         return results_df
 
+    def forecasts_long(self) -> pd.DataFrame:
+        """Stacked predictions from all successful windows (for forecast store)."""
+        if not self._forecast_rows:
+            return pd.DataFrame(
+                columns=["date", "y_pred", "y_actual", "model", "window_id"]
+            )
+        return pd.concat(self._forecast_rows, ignore_index=True)
+
+    def forecasts_by_model(self) -> dict[str, pd.DataFrame]:
+        """Per-model slices for `ForecastStore.write_forecasts`."""
+        long = self.forecasts_long()
+        if long.empty:
+            return {}
+        out = {}
+        for m in long["model"].unique():
+            out[str(m)] = long[long["model"] == m].reset_index(drop=True)
+        return out
+
     def _run_model(
         self,
         model_name: str,
@@ -193,10 +213,13 @@ class RollingBacktester:
         try:
             with mlflow.start_run(
                 run_name=f"{model_name}_w{window['window_id']}",
-                nested=True
+                nested=False,
             ):
                 model.fit(train_df, val_df, log_mlflow=False)
-                preds = model.predict(test_df)
+                if model_name == "lgbm":
+                    preds = model.predict(test_df, train_context=train_df)
+                else:
+                    preds = model.predict(test_df)
 
                 actual    = preds["y_actual"].values
                 predicted = preds["y_pred"].values
@@ -220,6 +243,10 @@ class RollingBacktester:
                     "n_test_days": len(test_df),
                 }
                 self.results.append(result)
+
+                fc = preds.copy()
+                fc["window_id"] = window["window_id"]
+                self._forecast_rows.append(fc)
 
                 print(f"    [{model_name:8s}] "
                       f"MAPE={metrics['mape']*100:5.2f}%  "
@@ -297,12 +324,25 @@ def save_results(results_df: pd.DataFrame, leaderboard: pd.DataFrame) -> None:
 # ── MAIN ─────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Rolling-window revenue backtest")
+    parser.add_argument(
+        "--models",
+        default="lgbm,prophet,ets",
+        help="Comma-separated: lgbm, prophet, ets, neural",
+    )
+    args = parser.parse_args()
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+
     df = pd.read_parquet(DATA_PATH)
 
-    # Run with just LGBM first; add others as you build them
-    backtester  = RollingBacktester(models=["lgbm"])
+    backtester  = RollingBacktester(models=models)
     results_df  = backtester.run(df)
 
-    leaderboard = build_leaderboard(results_df)
-    print_leaderboard(leaderboard)
-    save_results(results_df, leaderboard)
+    if results_df.empty:
+        print("No backtest results — all models failed or no windows.")
+    else:
+        leaderboard = build_leaderboard(results_df)
+        print_leaderboard(leaderboard)
+        save_results(results_df, leaderboard)

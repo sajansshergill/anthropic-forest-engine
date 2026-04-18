@@ -157,16 +157,34 @@ class LGBMForecaster:
 
         return self
 
-    def predict(self, df: pd.DataFrame) -> pd.DataFrame:
-        feat_df = build_features(df)
-        X       = feat_df[self.features]
-        preds   = self.model.predict(X)
+    def predict(self, df: pd.DataFrame, train_context: pd.DataFrame | None = None) -> pd.DataFrame:
+        """
+        If `train_context` is provided, lags/rolls are computed on [context || df]
+        so evaluation rows match `len(df)` (required for rolling backtests).
+        """
+        if train_context is not None:
+            combined = (
+                pd.concat([train_context, df], ignore_index=True)
+                .sort_values(DATE_COL)
+                .reset_index(drop=True)
+            )
+        else:
+            combined = df.sort_values(DATE_COL).reset_index(drop=True)
+
+        feat_df = build_features(combined)
+        want = df[[DATE_COL, TARGET_COL]].copy()
+        sub = want.merge(feat_df, on=DATE_COL, how="inner", suffixes=("", "_feat"))
+        if sub.empty:
+            raise ValueError("LGBM predict: no overlapping dates after feature build — check history.")
+
+        X     = sub[self.features]
+        preds = self.model.predict(X)
 
         return pd.DataFrame({
-            "date":       feat_df[DATE_COL].values,
-            "y_pred":     preds,
-            "y_actual":   feat_df[TARGET_COL].values,
-            "model":      MODEL_NAME
+            "date":     sub[DATE_COL].values,
+            "y_pred":   preds,
+            "y_actual": sub[TARGET_COL].values,
+            "model":    MODEL_NAME,
         })
 
     def feature_importance(self) -> pd.DataFrame:
@@ -194,7 +212,7 @@ if __name__ == "__main__":
     model.fit(train, val, log_mlflow=False)
 
     print("\n[LGBM] Predicting on test set...")
-    preds = model.predict(test)
+    preds = model.predict(test, train_context=train)
     mape  = mean_absolute_percentage_error(preds["y_actual"], preds["y_pred"])
     print(f"  Test MAPE : {mape*100:.2f}%")
     print(f"  Predictions sample:\n{preds.head()}")
