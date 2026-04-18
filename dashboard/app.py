@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 import altair as alt
+import numpy as np
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
@@ -189,6 +190,112 @@ def _forecast_chart(fc: pd.DataFrame) -> alt.Chart:
     )
 
 
+def _bootstrap_demo_store(path: Path) -> None:
+    """
+    Create a tiny demo DuckDB store so the dashboard is usable by default
+    in fresh deployments (e.g. Docker/Streamlit Cloud) where `data/` isn't present.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    run_id = ForecastStore.new_run_id()
+
+    dates = pd.date_range("2023-01-01", periods=90, freq="D")
+    rng_a = np.random.default_rng(42)
+    rng_p = np.random.default_rng(7)
+    y_actual = np.cumsum(rng_a.normal(0, 1200, len(dates))) + 15000
+    y_pred = y_actual + rng_p.normal(0, 900, len(dates))
+
+    forecasts = pd.DataFrame(
+        {
+            "date": dates,
+            "y_pred": y_pred,
+            "y_actual": y_actual,
+            "model": "demo_lgbm",
+            "window_id": 1,
+        }
+    )
+
+    backtest = pd.DataFrame(
+        {
+            "window_id": [1],
+            "train_end": ["2022-12-31"],
+            "test_start": ["2023-01-01"],
+            "test_end": ["2023-03-31"],
+            "model": ["demo_lgbm"],
+            "mape": [0.12],
+            "wape": [0.11],
+            "bias": [0.01],
+            "n_test_days": [len(dates)],
+        }
+    )
+
+    leaderboard = pd.DataFrame(
+        {
+            "rank": [1],
+            "model": ["demo_lgbm"],
+            "mean_mape": [0.12],
+            "std_mape": [0.00],
+            "mean_wape": [0.11],
+            "mean_bias": [0.01],
+            "best_mape": [0.12],
+            "worst_mape": [0.12],
+            "n_windows": [1],
+        }
+    )
+
+    # Minimal causal placeholder (so Incrementality isn't empty)
+    causal = pd.DataFrame(
+        {
+            "event_name": ["demo_launch"],
+            "event_date": ["2023-02-15"],
+            "method": ["did"],
+            "lift_pct": [0.05],
+            "lift_abs": [750.0],
+            "ci_lower": [0.01],
+            "ci_upper": [0.09],
+            "cumulative_lift": [45000.0],
+            "p_value": [0.04],
+            "significant": [True],
+        }
+    )
+
+    with ForecastStore(path) as store:
+        store.write_forecasts(forecasts, run_id, forecast_type="backtest", horizon_days=30)
+        store.write_backtest_results(backtest, run_id)
+        store.write_leaderboard(leaderboard, run_id)
+        store.write_causal_results(causal, run_id)
+
+        # Also insert a matching row into causal_comparison
+        store.conn.execute(
+            """
+            INSERT OR REPLACE INTO causal_comparison
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                run_id,
+                pd.Timestamp.utcnow(),
+                "demo_launch",
+                pd.Timestamp("2023-02-15").date(),
+                0.05,
+                0.05,
+                0.05,
+                0.05,
+                0.01,
+                0.09,
+                True,
+            ],
+        )
+
+        store.write_run_log(
+            run_id=run_id,
+            pipeline_stage="demo",
+            models_run=["demo_lgbm"],
+            events_run=["demo_launch"],
+            n_backtest_windows=1,
+            duration_seconds=0.0,
+            notes="Auto-bootstrapped demo store (no data found).",
+        )
+
+
 def main() -> None:
     st.markdown(_CODEABLE_CSS, unsafe_allow_html=True)
     st.markdown("### AnthropicForecast")
@@ -197,10 +304,10 @@ def main() -> None:
     st.sidebar.markdown("### Controls")
     store_path = st.sidebar.text_input("DuckDB store path", value=str(STORE_PATH))
     if not Path(store_path).exists():
-        st.warning(
-            f"No database at `{store_path}`. Run `make pipeline` or `python -m src.pipeline.run_pipeline` first."
-        )
-        return
+        st.info(f"No database at `{store_path}` — creating demo data so the app runs by default.")
+        with st.spinner("Bootstrapping demo DuckDB store…"):
+            _bootstrap_demo_store(Path(store_path))
+        st.rerun()
 
     with ForecastStore(Path(store_path)) as store:
         latest_run_id = _sql_single_value(
