@@ -2,6 +2,21 @@
 
 A production-grade revenue forecasting and causal measurement system built to mirror Finance Forecasting worflow at Antrhopic —— multi-method time-series forecasting, rolling backtesting, launch incrementality measurement, and a queryable DuckDB forecast store.
 
+![anthropic-forest-engine demo](docs/demo.gif)
+
+## The console
+
+The serving layer is an interactive revenue intelligence console (`dashboard/app.py`):
+
+- **Live sidebar filters** — date range, cohorts, forecast models, launch events and a minimum daily-revenue threshold; every chart, table and KPI re-renders instantly.
+- **KPI cards with deltas** — filtered revenue vs. the prior equal-length period, average daily revenue, tokens consumed, best model by MAPE, launches in window.
+- **Animated charts** — Plotly `animation_frame` views: a cumulative cohort revenue race by month and backtest MAPE by rolling window, both playable.
+- **3D revenue surface** — a rotatable `Scatter3d` of every day in date × token-usage × revenue space, plus a month × cohort **surface terrain** of revenue (drag to orbit, scroll to zoom).
+- **Forecast view** — forecast vs. actuals with a 90% band and launch-event overlays per model.
+- **Incrementality view** — per-launch consensus lift cards with confidence intervals and a method-by-method (DiD / BSTS / Synthetic Control) breakdown.
+- **SQL explorer & exec memo** — ad-hoc SQL against the DuckDB forecast store and a memo generated from the latest leaderboard + causal snapshot.
+- **Dark UI** — gradient hero header, glass KPI cards and a custom dark theme (`.streamlit/config.toml` + inline CSS). The console runs standalone from the repo contents on a deterministic dataset derived from the project's own revenue simulation; a populated DuckDB store, when present, feeds the leaderboard, causal, SQL and memo views directly.
+
 ## Project Structure
 <img width="362" height="674" alt="image" src="https://github.com/user-attachments/assets/30126fb6-1545-4226-9aa7-65d6f310d964" />
 
